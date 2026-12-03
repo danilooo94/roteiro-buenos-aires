@@ -250,11 +250,20 @@ function renderDays() {
   }).join("");
 }
 
+function tagClass(t) {
+  const k = t.toLowerCase();
+  if (k === "prioridade") return " tag-prio";
+  if (k.startsWith("reserv")) return " tag-res";
+  if (k === "ingresso") return " tag-tkt";
+  if (k === "sugestão" || k === "se der tempo" || k === "opcional") return " tag-opt";
+  return "";
+}
+
 function stopHtml(d, s, i, isNext, pin) {
   const meta = [];
   if (isNext) meta.push('<span class="tag next">próxima</span>');
   if (s.price) meta.push('<span class="price">' + money(s.price) + "</span>");
-  (s.tags || []).forEach((t) => meta.push('<span class="tag">' + esc(t) + "</span>"));
+  (s.tags || []).forEach((t) => meta.push('<span class="tag' + tagClass(t) + '">' + esc(t) + "</span>"));
   if (pin) meta.push('<button type="button" class="map map-jump" data-stop="' + i + '">No mapa <span class="pin-mini">' + pin + "</span></button>");
   if (s.hotel && TRIP.hotel && TRIP.hotel.ll) meta.push('<button type="button" class="map map-jump" data-stop="hotel">No mapa <span class="pin-mini hotel">H</span></button>');
   if (s.map) meta.push('<a class="map" href="' + mapUrl(s.map) + '" target="_blank" rel="noopener">Google Maps ↗</a>');
@@ -331,12 +340,27 @@ function renderComer() {
     if ((s.tags || []).includes("a definir")) open.push({ d, i, s });
     (s.eat || []).forEach((e) => near.push({ d, i, s, e }));
   }));
+  const foodmap = TRIP.foodmap || [];
+  const luccianos = TRIP.luccianos || [];
   $("comer-body").innerHTML =
-    '<header class="view-head"><p class="eyebrow">Por categoria</p><h2>Onde comer e beber</h2>' +
-    '<p class="note">Três parrillas de peso em cinco noites: vale preencher as refeições em aberto com outra coisa.</p></header>' +
-    '<nav class="cats" aria-label="Categorias">' + TRIP.places.map((c, k) =>
+    '<header class="view-head"><p class="eyebrow">Mapa gastronômico</p><h2>Onde comer e beber</h2>' +
+    '<p class="note">O que vocês comem em cada dia e, mais abaixo, tudo por tipo de cozinha.</p></header>' +
+    '<nav class="cats" aria-label="Categorias">' +
+    (foodmap.length ? '<button type="button" data-cat="cat-foodmap">Dia a dia</button>' : "") +
+    (luccianos.length ? '<button type="button" data-cat="cat-luccianos">Lucciano\'s</button>' : "") +
+    TRIP.places.map((c, k) =>
       '<button type="button" data-cat="cat-' + k + '">' + esc(c.cat) + "</button>").join("") +
-    '<button type="button" data-cat="cat-near">Perto dos passeios</button><button type="button" data-cat="cat-open">Em aberto</button></nav>' +
+    (near.length ? '<button type="button" data-cat="cat-near">Perto dos passeios</button>' : "") +
+    (open.length ? '<button type="button" data-cat="cat-open">Em aberto</button>' : "") + "</nav>" +
+    (foodmap.length ? '<section class="panel reveal" id="cat-foodmap"><div class="panel-h"><h3>Dia a dia</h3><span class="count">' + foodmap.length + ' dias</span></div><ul class="rows">' +
+      foodmap.map((f) => {
+        const di = dayIndex(f.day), d = TRIP.days[di];
+        return '<li><div class="who"><strong>' + esc(d.wd + " " + d.date.slice(8) + "/12") + '</strong><span class="meals">' +
+          f.meals.map((m) => "<span><b>" + esc(m[0]) + ":</b> " + esc(m[1]) + (m[2] ? " · " + esc(m[2]) : "") + "</span>").join("") +
+          '</span></div><div class="row-meta"><a class="when d' + (di + 1) + '" href="#' + d.id + '">ver dia</a></div></li>';
+      }).join("") + "</ul></section>" : "") +
+    (luccianos.length ? '<section class="panel featured reveal" id="cat-luccianos"><div class="panel-h"><h3>Lucciano\'s · o que provar</h3><a class="when d6" href="#dia-11">sex 21:00</a></div><ul class="featured-list">' +
+      luccianos.map((x) => "<li>" + esc(x) + "</li>").join("") + "</ul></section>" : "") +
     TRIP.places.map((c, k) =>
       '<section class="panel reveal" id="cat-' + k + '"><div class="panel-h"><h3>' + esc(c.cat) + '</h3><span class="count">' + c.items.length +
       '</span></div><ul class="rows">' + c.items.map((p) => {
@@ -346,17 +370,17 @@ function renderComer() {
           (di >= 0 ? '<a class="when d' + (di + 1) + '" href="#' + p.day + '">' + esc(p.when) + "</a>" : '<span class="tag">' + esc(p.tag) + "</span>") +
           '<a class="map" href="' + mapUrl((p.map || p.name) + ", Buenos Aires") + '" target="_blank" rel="noopener">Mapa ↗</a></div></li>';
       }).join("") + "</ul></section>").join("") +
-    '<section class="panel reveal" id="cat-near"><div class="panel-h"><h3>Perto dos passeios</h3><span class="count">' + near.length +
+    (near.length ? '<section class="panel reveal" id="cat-near"><div class="panel-h"><h3>Perto dos passeios</h3><span class="count">' + near.length +
     '</span></div><ul class="rows">' + near.map((o) =>
       '<li><div class="who"><strong>' + esc(o.e[0]) + "</strong><span>" + esc(o.e[1]) + " Perto de: " + esc(o.s.name) + ".</span></div>" +
       '<div class="row-meta"><a class="when d' + (o.i + 1) + '" href="#' + o.d.id + '">' + esc(o.d.abbr + " " + o.s.t) + "</a>" +
       '<a class="map" href="' + mapUrl(o.e[0] + ", " + o.e[2] + ", Buenos Aires") + '" target="_blank" rel="noopener">Mapa ↗</a></div></li>').join("") +
-    "</ul></section>" +
-    '<section class="panel open reveal" id="cat-open"><div class="panel-h"><h3>Ainda em aberto</h3><span class="count">' + open.length +
+    "</ul></section>" : "") +
+    (open.length ? '<section class="panel open reveal" id="cat-open"><div class="panel-h"><h3>Ainda em aberto</h3><span class="count">' + open.length +
     '</span></div><ul class="rows">' + open.map((o) =>
       '<li><div class="who"><strong>' + esc(o.s.name) + "</strong><span>" + esc(o.s.info || "Sem lugar definido.") + "</span></div>" +
       '<div class="row-meta"><a class="when d' + (o.i + 1) + '" href="#' + o.d.id + '">' + esc(o.d.abbr + " " + o.s.t) + "</a></div></li>").join("") +
-    "</ul></section>";
+    "</ul></section>" : "");
 }
 
 /* Painel de checklist com contador e barra; as marcações de todas as listas ficam em "ba-check". */
@@ -396,7 +420,7 @@ function renderAntes() {
     Object.keys(PHOTOS).length + " fotos). Para os mapas, abra o mapa de cada dia uma vez com Wi-Fi.</p></section>" +
     checkPanel("check", "Para resolver", TRIP.checklist, done) +
     checkPanel("shop", "Levar de volta", TRIP.shopping, done,
-      "Para comprar nos supermercados de domingo, segunda e sexta. As marcações ficam salvas só neste aparelho.") +
+      "Sugestões para comprar nos supermercados perto do hotel. As marcações ficam salvas só neste aparelho.") +
     (TRIP.practical || []).map((g) =>
       '<section class="panel reveal"><div class="panel-h"><h3>' + esc(g.title) + '</h3></div><ul class="facts">' + g.items.map((x) => {
         const it = typeof x === "string" ? { text: x } : x;
@@ -479,7 +503,27 @@ function route(fromUser) {
   }
 }
 
+function initTheme() {
+  const saved = store.get("ba-theme", null);
+  if (saved === "light" || saved === "dark") document.documentElement.dataset.theme = saved;
+  const btn = $("theme-toggle");
+  if (!btn) return;
+  const isDark = () => {
+    const t = document.documentElement.dataset.theme;
+    return t ? t === "dark" : window.matchMedia("(prefers-color-scheme: dark)").matches;
+  };
+  const sync = () => btn.setAttribute("aria-label", isDark() ? "Mudar para tema claro" : "Mudar para tema escuro");
+  sync();
+  btn.addEventListener("click", () => {
+    const next = isDark() ? "light" : "dark";
+    document.documentElement.dataset.theme = next;
+    store.set("ba-theme", next);
+    sync();
+  });
+}
+
 function start() {
+  initTheme();
   const saved = store.get("ba-day", null);
   if (state.phase === "during") currentDay = state.day.id;
   else if (dayIndex(saved) >= 0) currentDay = saved;
